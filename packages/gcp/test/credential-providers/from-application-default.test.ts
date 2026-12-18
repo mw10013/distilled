@@ -124,6 +124,7 @@ const run = <A, E>(
 const runFail = (layer: Layer.Layer<HttpClient.HttpClient>, config?: ApplicationDefaultConfig) =>
   run(Effect.flip(call), layer, config) as Promise<unknown>;
 
+const form = (body: string) => Object.fromEntries(new URLSearchParams(body));
 const api = (calls: ReadonlyArray<Call>) =>
   calls.filter((c) => c.url.host === "cloudresourcemanager.googleapis.com");
 
@@ -313,7 +314,7 @@ describe("fromApplicationDefault", () => {
       "iamcredentials.googleapis.com",
       "cloudresourcemanager.googleapis.com",
     ]);
-    expect(JSON.parse(calls[0].body).subjectToken).toBe("oidc-from-file");
+    expect(form(calls[0].body).subject_token).toBe("oidc-from-file");
     expect(JSON.parse(calls[1].body).lifetime).toBe("900s");
     expect(calls[2].headers.authorization).toBe("Bearer impersonated-1");
   });
@@ -336,7 +337,7 @@ describe("fromApplicationDefault", () => {
       "cloudresourcemanager.googleapis.com",
     ]);
     expect(calls[0].headers.metadata).toBe("True");
-    expect(JSON.parse(calls[1].body).subjectToken).toBe("oidc-from-url");
+    expect(form(calls[1].body).subject_token).toBe("oidc-from-url");
   });
 
   test("an external_account with an AWS credential_source says it is unsupported", async () => {

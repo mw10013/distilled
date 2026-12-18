@@ -17,11 +17,9 @@ import { Credentials, type Token } from "../credentials-service.ts";
 import { Endpoint } from "../endpoint.ts";
 import { GCPCredentialsError } from "../errors.ts";
 import type { TokenRequest } from "../services/oauth2_v2.ts";
-import type { TokenV1Request } from "../services/sts_v1.ts";
 
 export const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 export const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
-export const STS_TOKEN_URL = "https://sts.googleapis.com/v1/token";
 
 /** OAuth: `{ error, error_description }`; Google APIs: `{ error: { message } }`. */
 const errorText = (body: unknown): string | undefined => {
@@ -121,7 +119,6 @@ type OperationFailure = {
   readonly body?: unknown;
 };
 
-// Google STS documents that an `Authorization` header can make the exchange fail.
 const runOperation = <M, A>(
   step: string,
   load: () => Promise<M>,
@@ -201,25 +198,8 @@ export const oauth2Token = (
     const endpoint = yield* tokenEndpoint(step, tokenUrl, "token");
     const body = yield* runOperation(
       step,
-      () => import("./token-operations.ts"),
+      () => import("./token-operation.ts"),
       (operations) => operations.token(input),
-      { endpoint },
-    );
-    return yield* operationToken(step, body, issuedAt);
-  });
-
-export const stsToken = (
-  step: string,
-  tokenUrl: string,
-  input: TokenV1Request,
-  issuedAt = Date.now(),
-): Effect.Effect<Token, GCPCredentialsError, HttpClient.HttpClient> =>
-  Effect.gen(function* () {
-    const endpoint = yield* tokenEndpoint(step, tokenUrl, "v1/token");
-    const body = yield* runOperation(
-      step,
-      () => import("./token-operations.ts"),
-      (operations) => operations.tokenV1(input),
       { endpoint },
     );
     return yield* operationToken(step, body, issuedAt);

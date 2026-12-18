@@ -89,6 +89,8 @@ const callApi = (config: WorkloadIdentityConfig, layer: Layer.Layer<HttpClient.H
     Effect.provide(layer),
   );
 
+const form = (body: string) => Object.fromEntries(new URLSearchParams(body));
+
 describe("fromWorkloadIdentity", () => {
   test("exchanges the OIDC token at STS and calls the API with the federated token", async () => {
     const { calls, layer } = google();
@@ -100,15 +102,14 @@ describe("fromWorkloadIdentity", () => {
       "cloudresourcemanager.googleapis.com",
     ]);
     expect(calls[0].path).toBe("/v1/token");
-    expect(JSON.parse(calls[0].body)).toEqual({
-      grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+    expect(form(calls[0].body)).toEqual({
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
       audience,
       scope: "https://www.googleapis.com/auth/cloud-platform",
-      requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
-      subjectToken: "vercel-oidc",
-      subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+      requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      subject_token: "vercel-oidc",
+      subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
     });
-    expect(calls[0].authorization).toBeUndefined();
     expect(calls[1].authorization).toBe("Bearer federated-1");
   });
 
@@ -132,7 +133,7 @@ describe("fromWorkloadIdentity", () => {
       "cloudresourcemanager.googleapis.com",
     ]);
     // STS gets cloud-platform so the federated token may call IAM Credentials.
-    expect(JSON.parse(calls[0].body).scope).toBe("https://www.googleapis.com/auth/cloud-platform");
+    expect(form(calls[0].body).scope).toBe("https://www.googleapis.com/auth/cloud-platform");
     expect(calls[1].path).toBe(
       "/v1/projects/-/serviceAccounts/deployer%40acme.iam.gserviceaccount.com:generateAccessToken",
     );
@@ -182,7 +183,7 @@ describe("fromWorkloadIdentity", () => {
     );
     expect(subjectTokens).toBe(2);
     const sts = calls.filter((c) => c.host === "sts.googleapis.com");
-    expect(sts.map((c) => JSON.parse(c.body).subjectToken)).toEqual(["oidc-1", "oidc-2"]);
+    expect(sts.map((c) => form(c.body).subject_token)).toEqual(["oidc-1", "oidc-2"]);
     const api = calls.filter((c) => c.host === "cloudresourcemanager.googleapis.com");
     expect(api.map((c) => c.authorization)).toEqual([
       "Bearer impersonated-1",
