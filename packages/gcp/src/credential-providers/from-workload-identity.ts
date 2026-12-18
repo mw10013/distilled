@@ -8,7 +8,6 @@
 import { reveal } from "@distilled.cloud/core/redacted";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import {
@@ -18,9 +17,8 @@ import {
   type TokenSource,
 } from "../credentials-service.ts";
 import { GCPCredentialsError } from "../errors.ts";
-import { CLOUD_PLATFORM_SCOPE, iamCredentials, oauthToken, requestJson } from "./oauth.ts";
+import { CLOUD_PLATFORM_SCOPE, iamCredentials, STS_TOKEN_URL, stsToken } from "./oauth.ts";
 
-const STS_TOKEN_URL = "https://sts.googleapis.com/v1/token";
 const JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt";
 
 export interface WorkloadIdentityConfig {
@@ -66,21 +64,14 @@ const exchangeSubjectToken = (
 ): TokenSource =>
   Effect.gen(function* () {
     const step = "The workload identity token exchange";
-    const issuedAt = Date.now();
-    const body = yield* requestJson(
-      step,
-      HttpClientRequest.post(config.tokenUrl ?? STS_TOKEN_URL).pipe(
-        HttpClientRequest.bodyUrlParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
-          audience: config.audience,
-          scope: scopes.join(" "),
-          requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
-          subject_token: Redacted.value(subjectToken),
-          subject_token_type: config.subjectTokenType ?? JWT_TOKEN_TYPE,
-        }),
-      ),
-    );
-    return yield* oauthToken(step, body, issuedAt);
+    return yield* stsToken(step, config.tokenUrl ?? STS_TOKEN_URL, {
+      grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+      audience: config.audience,
+      scope: scopes.join(" "),
+      requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+      subjectToken,
+      subjectTokenType: config.subjectTokenType ?? JWT_TOKEN_TYPE,
+    });
   });
 
 /**

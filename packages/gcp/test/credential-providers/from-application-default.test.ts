@@ -124,7 +124,6 @@ const run = <A, E>(
 const runFail = (layer: Layer.Layer<HttpClient.HttpClient>, config?: ApplicationDefaultConfig) =>
   run(Effect.flip(call), layer, config) as Promise<unknown>;
 
-const form = (body: string) => Object.fromEntries(new URLSearchParams(body));
 const api = (calls: ReadonlyArray<Call>) =>
   calls.filter((c) => c.url.host === "cloudresourcemanager.googleapis.com");
 
@@ -136,7 +135,7 @@ describe("fromApplicationDefault", () => {
     expect(hosts()).toEqual(["oauth2.googleapis.com", "cloudresourcemanager.googleapis.com"]);
     expect(calls[0].url.pathname).toBe("/token");
     // No scope: the token keeps the scopes granted at login.
-    expect(form(calls[0].body)).toEqual({
+    expect(JSON.parse(calls[0].body)).toEqual({
       grant_type: "refresh_token",
       client_id: "764086051850.apps.googleusercontent.com",
       client_secret: "client-secret-value",
@@ -226,7 +225,7 @@ describe("fromApplicationDefault", () => {
     );
     expect(config.project).toBe("acme-prod");
     expect(config.quotaProject).toBeUndefined();
-    const body = form(calls[0].body);
+    const body = JSON.parse(calls[0].body);
     expect(body.grant_type).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
     const [header, claims, signature] = body.assertion.split(".");
     const decode = (part: string) => JSON.parse(Buffer.from(part, "base64url").toString());
@@ -314,7 +313,7 @@ describe("fromApplicationDefault", () => {
       "iamcredentials.googleapis.com",
       "cloudresourcemanager.googleapis.com",
     ]);
-    expect(form(calls[0].body).subject_token).toBe("oidc-from-file");
+    expect(JSON.parse(calls[0].body).subjectToken).toBe("oidc-from-file");
     expect(JSON.parse(calls[1].body).lifetime).toBe("900s");
     expect(calls[2].headers.authorization).toBe("Bearer impersonated-1");
   });
@@ -337,7 +336,7 @@ describe("fromApplicationDefault", () => {
       "cloudresourcemanager.googleapis.com",
     ]);
     expect(calls[0].headers.metadata).toBe("True");
-    expect(form(calls[1].body).subject_token).toBe("oidc-from-url");
+    expect(JSON.parse(calls[1].body).subjectToken).toBe("oidc-from-url");
   });
 
   test("an external_account with an AWS credential_source says it is unsupported", async () => {
