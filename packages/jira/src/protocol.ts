@@ -18,10 +18,11 @@ import {
   type RestErrorEnvelope,
   unknownErrorProps,
 } from "@distilled.cloud/core/protocol-rest";
+import { SdkError } from "@distilled.cloud/core/sdk-error";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
-import { Credentials } from "./credentials.ts";
+import { AUTH_BASE_URL, Credentials } from "./credentials.ts";
 import { JiraParseError, UnknownJiraError, type JiraServiceError } from "./errors.ts";
 
 /**
@@ -39,6 +40,8 @@ export type JiraOpError = JiraServiceError | ErrorOf<typeof JiraProtocol>;
 /** Context (requirements) shared by every generated Jira operation. */
 export type JiraOpContext = Credentials | HttpClient.HttpClient;
 
+const AUTH_SERVER = "auth";
+
 const str = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
@@ -48,8 +51,9 @@ const str = (value: unknown): string | undefined =>
  * general messages, then one message per field. The message is all of them,
  * joined with `; `, each field message after its field name:
  * `summary: You must specify a summary of the issue.`.
- * The API gateway (`api.atlassian.com`) answers `{ code, message }` instead.
- * Jira sends no machine-readable code.
+ * The API gateway (`api.atlassian.com`) answers `{ code, message }` instead,
+ * and the OAuth token endpoint `{ error, error_description }`; its `error`
+ * (`invalid_grant`) is the only machine-readable code.
  */
 const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
   if (body === null || typeof body !== "object") return undefined;
@@ -63,19 +67,35 @@ const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
       if (str(m)) parts.push(`${field}: ${m as string}`);
     }
   }
-  const message = str(rec.message);
+  const message = str(rec.message) ?? str(rec.error_description);
   if (message !== undefined) parts.push(message);
-  return parts.length === 0 ? undefined : { message: parts.join("; ") };
+  const code = str(rec.error);
+  if (parts.length === 0) return code === undefined ? undefined : { code, message: code };
+  return { ...(code === undefined ? {} : { code }), message: parts.join("; ") };
 };
 
 export const JiraProtocol = /*@__PURE__*/ restProtocol({
   // Resolved on the calling fiber per request, so a Credentials layer that
   // rotates tokens is picked up without rebuilding anything.
   credentials: /*@__PURE__*/ Effect.flatten(Credentials),
-  baseUrl: (creds) => creds.baseUrl,
-  headers: (creds) => ({
-    Authorization: Redacted.value(creds.authorization),
-  }),
+  baseUrl: (creds, { server }) => {
+    switch (server) {
+      case undefined:
+        return creds.baseUrl;
+      case AUTH_SERVER:
+        return creds.authBaseUrl ?? AUTH_BASE_URL;
+      default:
+        return Effect.fail(
+          new SdkError({
+            message: `Jira operation runs on server "${server}", which has no base URL in the credentials`,
+          }),
+        );
+    }
+  },
+  headers: (creds): Record<string, string> => {
+    const authorization = Redacted.value(creds.authorization);
+    return authorization === "" ? {} : { Authorization: authorization };
+  },
   errorEnvelope,
   unknownError: (info) => new UnknownJiraError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new JiraParseError({ body, cause }),
